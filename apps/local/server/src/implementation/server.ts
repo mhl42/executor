@@ -1,3 +1,4 @@
+import { requestBodyLimits, withRequestBodyLimit } from "@executor-js/utils/request-body";
 import { appsHostPlane, newFormatDeclared } from "@executor-js/apps-host/portable";
 import { localSourceFormatter } from "@executor-js/app-management/source-format";
 import { mcpWhoamiPath } from "@executor-js/mcp-auth";
@@ -386,11 +387,11 @@ export const localApi = (
       );
       yield* Deferred.succeed(grants, oauth);
       yield* Effect.forkScoped(deliverEvents(executor));
-      const toolCallLog = localToolCallLog(sql, () => Effect.succeed(undefined));
+      const toolCallLog = localToolCallLog(sql, () => Effect.succeed(undefined), server);
       const agentLookup = oauthAgentLookup(oauth);
       const agentToolCallLog = (grant: string) =>
         Effect.map(Effect.cached(agentLookup(grant)), (agent) =>
-          localToolCallLog(sql, () => agent),
+          localToolCallLog(sql, () => agent, server),
         );
       yield* Effect.forkScoped(
         toolCallLog.prune.pipe(repeatEvery("1 day", "Tool call log pruning failed")),
@@ -725,7 +726,11 @@ export const localApi = (
                     requestTiming,
                   )
                 : appHandler.pipe(requestTiming);
-          }).pipe(recordRequestRejections, Effect.provideService(CurrentActor, localActor)),
+          }).pipe(
+            withRequestBodyLimit(requestBodyLimits.toolInput),
+            recordRequestRejections,
+            Effect.provideService(CurrentActor, localActor),
+          ),
         ),
       );
     }),
